@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import manifest from '../package.json' with { type: 'json' };
 import { PrivateStore } from './store.js';
@@ -14,8 +15,22 @@ const PREFIX = 'shenhuo_editor_';
 const schema = (properties = {}, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const string = description => ({ type: 'string', description });
 const key = string('本次操作稳定的 ASCII 幂等键；超时重试沿用原值。');
-export function resolveCwd(exec) {
-  for (const value of [exec?.agent?.cwd, exec?.agent?.meta?.cwd, exec?.agent?.session?.cwd, exec?.agent?.session?.header?.cwd]) if (typeof value === 'string' && value) return value;
+export async function resolveCwd(exec, workspace) {
+  const agent = exec?.agent;
+  const session = agent?.session;
+  if (exec?.host || (session && workspace?.host?.(session))) {
+    throw new Error('Select a local workspace. Remote file transfers are unsupported.');
+  }
+  if (workspace && session) {
+    // The session header holds the original directory, even after a workspace change.
+    const cwd = await workspace.ensure(agent, exec.signal);
+    if (typeof cwd === 'string' && isAbsolute(cwd)) return cwd;
+  } else if (!workspace) {
+    // Older hosts may expose only the agent or session directory.
+    for (const cwd of [agent?.cwd, agent?.meta?.cwd, session?.cwd, session?.header?.cwd]) {
+      if (typeof cwd === 'string' && isAbsolute(cwd)) return cwd;
+    }
+  }
   throw new Error('No local workspace is available. Select a workspace before transferring images or PSD files.');
 }
 export function definition(name, description, parameters, execute, timeoutMs = 90000) {
@@ -25,6 +40,7 @@ export function definition(name, description, parameters, execute, timeoutMs = 9
 }
 export async function apply(ctx, config = {}) {
   if (config.dataDir !== undefined && (typeof config.dataDir !== 'string' || !config.dataDir)) throw new Error('dataDir must be a directory path.');
+  const currentDirectory = exec => resolveCwd(exec, ctx.get?.('workingDirectory'));
   const store = new PrivateStore(config.dataDir), session = new OAuthSession(store);
   const connection = new ConnectionRouter(ctx, new LocalConnection(session));
   const flow = new Workflow(connection, store), files = new FileTransfers(flow);
@@ -63,8 +79,8 @@ export async function apply(ctx, config = {}) {
     const state = await connection.status();
     return state.status === 'authorized' ? { ...state, ...await discover() } : state;
   }));
-  register(definition(PREFIX + 'upload_file', '上传本次用户提供的工作区图片原始字节，校验 SHA-256 并返回 receipt.asset_id。限图片；同次上传沿用原键。', schema({ path: string('当前工作区内的图片路径'), label: string('素材说明'), idempotency_key: key }, ['path', 'idempotency_key']), (args, exec) => files.upload(args, resolveCwd(exec), exec?.signal), 240000));
-  register(definition(PREFIX + 'download_psd', '将成功导出的 PSD 保存到当前工作区，校验格式、字节数和哈希，返回真实路径。export_id 不是任务 ID。票据过期换领取键，不重新分离；不覆盖已有文件。', schema({ export_id: string('separation.export_id 或 job.export.id'), directory: string('工作区内输出目录，默认 shenhuo-layers'), idempotency_key: key }, ['export_id', 'idempotency_key']), (args, exec) => files.download(args, resolveCwd(exec), exec?.signal), 240000));
+  register(definition(PREFIX + 'upload_file', '上传本次用户提供的工作区图片原始字节，校验 SHA-256 并返回 receipt.asset_id。限图片；同次上传沿用原键。', schema({ path: string('当前工作区内的图片路径'), label: string('素材说明'), idempotency_key: key }, ['path', 'idempotency_key']), async (args, exec) => files.upload(args, await currentDirectory(exec), exec?.signal), 240000));
+  register(definition(PREFIX + 'download_psd', '将成功导出的 PSD 保存到当前工作区，校验格式、字节数和哈希，返回真实路径。export_id 不是任务 ID。票据过期换领取键，不重新分离；不覆盖已有文件。', schema({ export_id: string('separation.export_id 或 job.export.id'), directory: string('工作区内输出目录，默认 shenhuo-layers'), idempotency_key: key }, ['export_id', 'idempotency_key']), async (args, exec) => files.download(args, await currentDirectory(exec), exec?.signal), 240000));
   register(definition(PREFIX + 'wait_for_result', '实际等待并查询原任务，遵守至少15秒及更长服务端间隔。每次最多45秒，done=false 时继续调用直到终态，不能声称后台会自动通知。document 成功即交付编辑器链接，无须等 PSD。', schema({ kind: { type: 'string', enum: ['separation', 'export'] }, task_id: string('separation.id 或独立导出的 job.id；不能混用'), seconds: { type: 'integer', minimum: 1, maximum: 45, default: 45 } }, ['kind', 'task_id']), (args, exec) => flow.wait(args, exec?.signal), 180000));
   register(definition(PREFIX + 'resume', '读取当前账号的原任务、原参数和幂等键，随后查询服务端实时状态。记录不是新增扣费。下载票据 pending 不代表分离未完成。', schema(), (_args, exec) => flow.resume(exec?.signal)));
   const skillRoot = new URL('../skills/shenhuo-image-editor/', import.meta.url);

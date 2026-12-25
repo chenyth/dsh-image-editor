@@ -11,7 +11,7 @@ import { ConnectionRouter } from '../src/connection.js';
 async function fixture(t, shared) {
   const directory = await mkdtemp(join(tmpdir(), 'dsh-editor-plugin-')), tools = new Map(), skills = new Map(), effects = [];
   t.after(async () => { for (const off of effects) await off(); await rm(directory, { recursive: true, force: true }); });
-  const ctx = { get: () => shared, tools: { schemas: () => [...tools.values()], register: tool => { assert(tool.output.schema); assert(!tools.has(tool.name)); tools.set(tool.name, tool); return () => tools.delete(tool.name); } }, skills: { register: skill => { skills.set(skill.name, skill); return () => skills.delete(skill.name); } }, effect: fn => effects.push(fn()) };
+  const ctx = { get: name => name === 'shenhuoMcpConnection' ? shared : undefined, tools: { schemas: () => [...tools.values()], register: tool => { assert(tool.output.schema); assert(!tools.has(tool.name)); tools.set(tool.name, tool); return () => tools.delete(tool.name); } }, skills: { register: skill => { skills.set(skill.name, skill); return () => skills.delete(skill.name); } }, effect: fn => effects.push(fn()) };
   await apply(ctx, { dataDir: directory });
   return { tools, skills, effects };
 }
@@ -47,6 +47,10 @@ test('connection selection rejects legacy duplicates and never falls back after 
   const local = { resource: RESOURCE, source: 'dsh-image-editor', status: async () => ({ status: 'not_connected' }) };
   const legacy = new ConnectionRouter({ get: () => undefined, tools: { schemas: () => [{ name: 'shenhuo_connect' }] } }, local);
   await assert.rejects(legacy.status(), /UPGRADE_REQUIRED/);
+  for (const name of ['shenhuo_connect', 'mcp__shenhuo-designers__get_account', 'mcp__shenhuo_designers__get_account']) {
+    const current = new ConnectionRouter({ tools: { getAll: () => [{ name }] } }, local);
+    await assert.rejects(current.status(), /UPGRADE_REQUIRED/);
+  }
   let shared = { apiVersion: 1, resource: RESOURCE, source: 'dsh-image-designer', status: async () => ({ status: 'authorized' }), authorize() {}, tools() {}, call() {} };
   const router = new ConnectionRouter({ get: () => shared }, local);
   assert.equal((await router.status()).connection_source, 'dsh-image-designer');

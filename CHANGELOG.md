@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Support DSH 0.3 starting with 0.3.0-rc.4. Use a new Standard session to access layer tools.
+- Use the current tool registry to detect older, unshared connections. Keep support for DSH 0.2 and shared Image Designer OAuth.
+- Resolve uploads and PSD downloads against the current local workspace and reject remote transfers.
+
 ## 0.2.0 — 2026-11-03
 
 - Release the verified MCP layer workflow with personal OAuth, optional Image Designer 0.1.3 connection reuse, confirmed credit quotes, task recovery, and PSD delivery.

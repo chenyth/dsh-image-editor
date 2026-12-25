@@ -1,6 +1,6 @@
 {
   "name": "dsh-image-editor",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Separate image layers through Shenhuo MCP, edit in the default browser, and export PSD files in DeepSeek Harness.",
   "type": "module",
   "main": "src/index.js",
@@ -30,12 +30,13 @@
   "scripts": {
     "check": "node scripts/check.mjs",
     "test": "node --test test/*.test.js",
+    "test:host": "node --expose-internals --test test/*.test.js",
     "prepack": "npm run check && npm run build",
     "build": "node scripts/build.mjs"
   },
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-alpha.2 <0.3.0-0"
+    "dsh": ">=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-alpha.2 <0.3.0-0 || >=0.3.0-rc.4 <0.4.0-0"
   },
   "keywords": [
     "dsh-plugin",

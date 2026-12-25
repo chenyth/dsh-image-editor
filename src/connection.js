@@ -62,7 +62,8 @@ export class ConnectionRouter {
       this.selected = shared;
     } else {
       // A legacy designer connection is private. Do not silently create a second authorization.
-      const names = this.ctx.tools.schemas?.().map(t => t.name) ?? [];
+      const tools = this.ctx.tools;
+      const names = (tools.getAll?.() ?? tools.schemas()).map(tool => tool.name);
       if (names.includes('shenhuo_connect') || names.some(n => /^mcp__shenhuo[-_]designers__/.test(n))) throw new Error('SHENHUO_CONNECTION_UPGRADE_REQUIRED: an existing Shenhuo connection has no sharing interface. Update Image Designer to the companion version, or configure a compatible shared connection. Credentials will not be copied.');
       this.selected = this.local;
     }

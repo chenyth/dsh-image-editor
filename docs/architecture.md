@@ -25,7 +25,7 @@ DSH 对话 / shenhuo-image-editor Skill
 
 ## 连接共享合同
 
-配套 `dsh-image-designer@0.1.3` 提供进程内 Cordis 服务：apiVersion=1、固定 resource、source，以及 status/authorize/tools/call 四个方法。仅允许账号、上传和图层工具；不暴露 Token、Cookie、凭证路径或私有 session。图层插件自己的报价约束和恢复记录仍在每次业务调用前执行；服务端保持最终归属、权限与计费检查。设计师原有 12 个模型工具和设计流程不变。
+配套 `dsh-image-designer@0.1.4` 提供进程内 Cordis 服务：apiVersion=1、固定 resource、source，以及 status/authorize/tools/call 四个方法。仅允许账号、上传和图层工具；不暴露 Token、Cookie、凭证路径或私有 session。图层插件自己的报价约束和恢复记录仍在每次业务调用前执行；服务端保持最终归属、权限与计费检查。设计师原有 12 个模型工具和设计流程不变。
 
 旧设计师或同名原生 MCP 连接缺少可验证共享接口时明确要求升级/适配，不以同 URL 推断共享，不自动创建第二份授权。网页会话始终由默认浏览器管理。
 
@@ -37,4 +37,4 @@ DSH 对话 / shenhuo-image-editor Skill
 
 历史 WebView 与桥接实验保留为历史说明，不纳入运行路径或发行包的实验源码。
 
-宿主依据：[DSH 工具合同](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/tools.md)、[Skill 合同](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md)。兼容性以已安装的 `0.2.1-rc.5` 模块测试与实机记录为准。
+宿主依据：[DSH 工具合同](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/tools.md)、[Skill 合同](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md)。DSH 0.3 通过 `ctx.tools.getAll()` 读取当前工具目录，旧版使用 `schemas()`。文件传输以 `workingDirectory.ensure` 返回的本地目录为准。各版本测试范围见[验收记录](acceptance.md)。
