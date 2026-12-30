@@ -57,3 +57,16 @@ test('connection selection rejects legacy duplicates and never falls back after 
   shared = undefined;
   await assert.rejects(router.status(), /unavailable/);
 });
+
+test('program-only tool lists must not hide an existing Shenhuo login', async () => {
+  const local = { status: async () => ({ status: 'not_connected' }) };
+  for (const name of ['shenhuo_connect', 'mcp__shenhuo-designers__get_account', 'mcp__shenhuo_designers__get_account']) {
+    const tools = {
+      getAll: () => [{ name: 'run_code' }],
+      getRegistration: key => key === name ? { name } : undefined,
+    };
+    await assert.rejects(new ConnectionRouter({ tools }, local).status(), /UPGRADE_REQUIRED/);
+  }
+  const tools = { getAll: () => [{ name: 'run_code' }], getRegistration: () => undefined };
+  assert.equal((await new ConnectionRouter({ tools }, local).status()).status, 'not_connected');
+});

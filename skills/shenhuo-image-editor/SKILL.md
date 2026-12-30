@@ -7,6 +7,8 @@ description: 将用户图片分离成可编辑图层，在默认浏览器打开�
 
 用户说“拆分这张图的文字和背景”“把海报变成可编辑图层”“导出 PSD”或调用本 Skill 时使用。所有业务工具以 `shenhuo_editor_` 开头；字段以 `shenhuo_editor_status` 返回的实时工具目录为准。使用线上现有编辑器，不在 DSH 右侧创建编辑器或注入网页脚本。
 
+按当前会话的工具列表调用。若宿主只提供 `run_code`，且 SDK 已列出 `shenhuo_editor_status`，在程序中用 `inspect(await tools.shenhuo_editor_status({}))` 检查连接。授权或刷新工具后，等下一次模型调用拿到新版工具列表再执行业务操作。若当前是仅提供网页工具的聊天模式，提示用户在标准模式或智能体模式新建会话，保留原任务 ID。
+
 ## 连接与输入
 
 1. 先调用 `shenhuo_editor_status`。已授权时核对实际账号和图层工具，不重复登录。需要授权时用 `shenhuo_editor_connect`，展示其真实授权链接，待用户完成后再检查 status。无账号可到 https://www.shenhuoai.com/register 注册。不得索要 API Key、密码、Cookie 或 Token。

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- Support DSH 0.4 from `0.4.0-rc.1` while retaining the previous 0.2 and 0.3 ranges.
+- Detect an existing Shenhuo connection even when the host exposes only `run_code`. Keep the external browser and local PSD delivery flow.
+- Document how to discover newly authorized tools on the next model step in program mode.
+
 ## 0.2.1
 
 - Support DSH 0.3 starting with 0.3.0-rc.4. Use a new Standard session to access layer tools.

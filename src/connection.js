@@ -6,6 +6,16 @@ import manifest from '../package.json' with { type: 'json' };
 
 // This interface exposes calls, never the owner's tokens, cookies or storage.
 export const SHARED_SERVICE = 'shenhuoMcpConnection';
+const OWNER_TOOLS = ['shenhuo_connect', 'mcp__shenhuo-designers__get_account', 'mcp__shenhuo_designers__get_account'];
+
+function hasExistingConnection(tools) {
+  // DSH 0.4 program mode exposes only run_code at the root. Check registrations
+  // for known owners without invoking them or reading any account data.
+  if (OWNER_TOOLS.some(name => tools.getRegistration?.(name))) return true;
+  return (tools.getAll?.() ?? tools.schemas()).some(({ name }) =>
+    name === 'shenhuo_connect' || /^mcp__shenhuo[-_]designers__/.test(name));
+}
+
 export class LocalConnection {
   constructor(session) { this.session = session; this.resource = session.resource; this.source = 'dsh-image-editor'; }
   status() { return this.session.status(); }
@@ -62,9 +72,7 @@ export class ConnectionRouter {
       this.selected = shared;
     } else {
       // A legacy designer connection is private. Do not silently create a second authorization.
-      const tools = this.ctx.tools;
-      const names = (tools.getAll?.() ?? tools.schemas()).map(tool => tool.name);
-      if (names.includes('shenhuo_connect') || names.some(n => /^mcp__shenhuo[-_]designers__/.test(n))) throw new Error('SHENHUO_CONNECTION_UPGRADE_REQUIRED: an existing Shenhuo connection has no sharing interface. Update Image Designer to the companion version, or configure a compatible shared connection. Credentials will not be copied.');
+      if (hasExistingConnection(this.ctx.tools)) throw new Error('SHENHUO_CONNECTION_UPGRADE_REQUIRED: an existing Shenhuo connection has no sharing interface. Update Image Designer to the companion version, or configure a compatible shared connection. Credentials will not be copied.');
       this.selected = this.local;
     }
     return this.selected;

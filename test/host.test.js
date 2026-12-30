@@ -24,23 +24,35 @@ test('published DSH accepts the package without a compatibility exemption', { sk
   const { evaluatePluginCompatibility } = await load('dsh-app-boot');
   const { default: manifest } = await import('../package.json', { with: { type: 'json' } });
   assert.equal(evaluatePluginCompatibility(manifest), undefined);
-  assert(evaluatePluginCompatibility(manifest, {}, '0.4.0-alpha.1'));
+  for (const version of ['0.2.1-rc.5', '0.3.0-rc.4', '0.4.0-rc.1', '0.4.0-rc.2', '0.4.0', '0.4.1-alpha.1']) {
+    assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, version);
+  }
+  for (const version of ['0.3.0-rc.3', '0.4.0-alpha.1', '0.5.0-alpha.1', '0.5.0']) {
+    assert.equal(evaluatePluginCompatibility(manifest, {}, version)?.exempted, false, version);
+  }
 });
+
+// Newer Cordis hosts prefer use(), older hosts expose plugin().
+const mount = (ctx, entry) => (ctx.use ?? ctx.plugin).call(ctx, entry);
+
+async function loadServices(ctx, native = true) {
+  const prompt = (await load('dsh-system-prompt')).default;
+  if (prompt.inject?.includes('sessionProjections')) {
+    await mount(ctx, (await load('dsh-session-data-persisted')).default).await();
+    await mount(ctx, (await load('dsh-session-projection')).default).await();
+  }
+  await mount(ctx, prompt).await();
+  await mount(ctx, (await load('dsh-tools')).default).await();
+  if (native && ctx.tools.setRoot) await mount(ctx, await load('dsh-tool-registry-native')).await();
+  await mount(ctx, (await load('dsh-skill')).default).await();
+}
 
 test('DSH loads the Skill, dispatches status and removes the tools on disposal', { skip: !hostModules }, async () => {
   const { Context } = await load('cordis');
   const ctx = new Context();
   const directory = await mkdtemp(join(tmpdir(), 'dsh-real-host-'));
   try {
-    const prompt = (await load('dsh-system-prompt')).default;
-    if (prompt.inject?.includes('sessionProjections')) {
-      await ctx.plugin((await load('dsh-session-data-persisted')).default).await();
-      await ctx.plugin((await load('dsh-session-projection')).default).await();
-    }
-    await ctx.plugin(prompt).await();
-    await ctx.plugin((await load('dsh-tools')).default).await();
-    if (ctx.tools.setRoot) await ctx.plugin(await load('dsh-tool-registry-native')).await();
-    await ctx.plugin((await load('dsh-skill')).default).await();
+    await loadServices(ctx);
     const session = { header: { cwd: directory } };
     const agent = { session };
     const signal = new AbortController().signal;
@@ -51,7 +63,7 @@ test('DSH loads the Skill, dispatches status and removes the tools on disposal',
         throw new Error('Workspace access denied');
       },
     });
-    const scope = ctx.plugin({ ...plugin, apply: c => plugin.apply(c, { dataDir: directory }) });
+    const scope = mount(ctx, { ...plugin, apply: c => plugin.apply(c, { dataDir: directory }) });
     await scope.await();
     const names = () => (ctx.tools.getAll?.() ?? ctx.tools.schemas()).map(tool => tool.name);
     assert(names().includes('shenhuo_editor_connect'));
@@ -61,7 +73,7 @@ test('DSH loads the Skill, dispatches status and removes the tools on disposal',
       const tool = ctx.tools.get(fileTool);
       await assert.rejects(tool.execute({}, { agent, signal }), /Workspace access denied/);
     }
-    // The 0.3 runtime dispatches a batch of wire calls. 0.2 dispatches one parsed call.
+    // DSH 0.3+ dispatches a batch of wire calls. 0.2 dispatches one parsed call.
     const name = 'shenhuo_editor_status';
     const result = ctx.tools.setRoot
       ? (await ctx.tools.execute({ calls: [{ type: 'tool_call', id: 'status', name, arguments: '{}' }], signal })).results[0].result
@@ -76,7 +88,44 @@ test('DSH loads the Skill, dispatches status and removes the tools on disposal',
   }
 });
 
-test('DSH 0.3 tracks local and remote workspace changes in a live session', { skip: !hostModules }, async t => {
+test('DSH program mode exposes the Skill tools through the SDK and dispatches status', { skip: !hostModules }, async t => {
+  const { Context } = await load('cordis');
+  const ctx = new Context();
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-ptc-'));
+  try {
+    await loadServices(ctx, false);
+    if (!ctx.tools.setRoot) return t.skip('DSH 0.2 has no program tool registry');
+    const { PtcToolRegistry } = await load('dsh-tool-registry-ptc');
+    // Use the host registry and nested call pipeline. Stand in only for the code evaluator.
+    const runtime = {
+      language: 'typescript', programFormat: 'function-body',
+      resolve: request => ({ ...request, timeoutMs: null }),
+      async run({ bindings }) {
+        const status = await bindings[0].functions.shenhuo_editor_status({});
+        return { output: [{ type: 'text', text: status.value.status }] };
+      },
+    };
+    const root = new PtcToolRegistry(ctx, { name: 'run_code', runtime });
+    root.mountRoot();
+    const scope = mount(ctx, { ...plugin, apply: c => plugin.apply(c, { dataDir: directory }) });
+    await scope.await();
+    assert.deepEqual(ctx.tools.getAll().map(tool => tool.name), ['run_code']);
+    assert(root.renderSdk({}).includes('shenhuo_editor_status'));
+    const args = { code: 'inspect(await tools.shenhuo_editor_status({}))', description: 'Check Shenhuo status' };
+    const { results } = await ctx.tools.execute({
+      calls: [{ type: 'tool_call', id: 'status', name: 'run_code', arguments: JSON.stringify(args) }],
+      signal: new AbortController().signal,
+    });
+    assert.deepEqual(results[0].result.value?.logs, ['not_connected'], JSON.stringify(results[0].result));
+    await scope.dispose();
+    assert(!root.bindings().some(tool => tool.name === 'shenhuo_editor_status'));
+  } finally {
+    await ctx.fiber.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('DSH 0.3+ tracks local and remote workspace changes in a live session', { skip: !hostModules }, async t => {
   const { Context } = await load('cordis');
   const ctx = new Context();
   const directory = await mkdtemp(join(tmpdir(), 'dsh-workspace-'));
@@ -84,7 +133,7 @@ test('DSH 0.3 tracks local and remote workspace changes in a live session', { sk
     const prompt = (await load('dsh-system-prompt')).default;
     if (!prompt.inject?.includes('sessionProjections')) return t.skip('DSH 0.2 uses the older session format');
     for (const name of ['session-data-persisted', 'session-projection', 'fs-local', 'working-directory']) {
-      await ctx.plugin((await load('dsh-' + name)).default).await();
+      await mount(ctx, (await load('dsh-' + name)).default).await();
     }
     const original = await realpath(directory);
     const current = join(original, 'current');
